@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>C# Comment Stripper</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0b0e13;
+    --surface: #13181f;
+    --border: #1e2730;
+    --accent: #00e5a0;
+    --accent2: #0077ff;
+    --text: #d4dce8;
+    --muted: #4a5568;
+    --danger: #ff4466;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    overflow-x: hidden;
+  }
+
+  /* animated grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .card {
+    position: relative;
+    z-index: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2.5rem;
+    width: 100%;
+    max-width: 700px;
+    box-shadow: 0 0 60px rgba(0,229,160,0.05), 0 20px 60px rgba(0,0,0,0.5);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 2rem;
+  }
+
+  .logo-icon {
+    width: 40px;
+    height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: #000;
+    flex-shrink: 0;
+  }
+
+  h1 {
+    font-size: 1.4rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .subtitle {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 2px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 3rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(0,229,160,0.03);
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .drop-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    display: block;
+  }
+
+  .drop-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+  }
+
+  .drop-hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* File info bar */
+  .file-info {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    background: rgba(0,229,160,0.06);
+    border: 1px solid rgba(0,229,160,0.2);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+    margin-top: 1.2rem;
+    animation: slideIn 0.25s ease;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .file-info.visible { display: flex; }
+
+  .file-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    background: rgba(0,229,160,0.15);
+    color: var(--accent);
+    padding: 3px 8px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  .file-name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .file-size {
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    flex-shrink: 0;
+  }
+
+  /* Options */
+  .options {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1.2rem;
+    flex-wrap: wrap;
+  }
+
+  .opt-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .opt-label input[type="checkbox"] {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--muted);
+    border-radius: 4px;
+    position: relative;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    flex-shrink: 0;
+  }
+
+  .opt-label input[type="checkbox"]:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .opt-label input[type="checkbox"]:checked::after {
+    content: '✓';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: #000;
+    font-weight: 900;
+  }
+
+  /* Strip button */
+  .btn {
+    margin-top: 1.5rem;
+    width: 100%;
+    padding: 1rem;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), #00b87a);
+    color: #000;
+    font-family: 'Syne', sans-serif;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .btn:hover { opacity: 0.9; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* Stats */
+  .stats {
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.8rem;
+    margin-top: 1.2rem;
+  }
+
+  .stats.visible { display: grid; animation: slideIn 0.3s ease; }
+
+  .stat-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.9rem;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+    display: block;
+  }
+
+  .stat-lbl {
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 2px;
+    display: block;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  /* Preview */
+  .preview-wrap {
+    margin-top: 1.2rem;
+    display: none;
+  }
+
+  .preview-wrap.visible { display: block; animation: slideIn 0.3s ease; }
+
+  .preview-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  pre {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    line-height: 1.6;
+    color: #7ec8a4;
+    overflow: auto;
+    max-height: 220px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .dl-btn {
+    margin-top: 1rem;
+    width: 100%;
+    padding: 0.85rem;
+    border: 1.5px solid var(--accent);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .dl-btn:hover { background: rgba(0,229,160,0.07); }
+
+  .err {
+    margin-top: 1rem;
+    background: rgba(255,68,102,0.08);
+    border: 1px solid rgba(255,68,102,0.3);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    font-size: 0.82rem;
+    color: var(--danger);
+    display: none;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .err.visible { display: block; }
+
+  footer {
+    margin-top: 1.5rem;
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    position: relative;
+    z-index: 1;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="logo">
+    <div class="logo-icon">C#</div>
+    <div>
+      <h1>Comment Stripper</h1>
+      <div class="subtitle">// removes all comments from .cs files</div>
+    </div>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".cs"/>
+    <span class="drop-icon">📂</span>
+    <div class="drop-title">Browse or drop a C# file</div>
+    <div class="drop-hint">accepts .cs files only</div>
+  </div>
+
+  <div class="file-info" id="fileInfo">
+    <span class="file-tag">.cs</span>
+    <span class="file-name" id="fileName">—</span>
+    <span class="file-size" id="fileSize">—</span>
+  </div>
+
+  <div class="options">
+    <label class="opt-label">
+      <input type="checkbox" id="optBlankLines" checked/>
+      Remove blank lines left behind
+    </label>
+    <label class="opt-label">
+      <input type="checkbox" id="optXmlDocs" checked/>
+      Strip XML doc comments (<code style="font-size:0.8em">///</code>)
+    </label>
+  </div>
+
+  <button class="btn" id="stripBtn" disabled>
+    ⚡ Strip Comments
+  </button>
+
+  <div class="err" id="err"></div>
+
+  <div class="stats" id="stats">
+    <div class="stat-box"><span class="stat-val" id="statLines">—</span><span class="stat-lbl">Lines removed</span></div>
+    <div class="stat-box"><span class="stat-val" id="statBytes">—</span><span class="stat-lbl">Bytes saved</span></div>
+    <div class="stat-box"><span class="stat-val" id="statComments">—</span><span class="stat-lbl">Comments found</span></div>
+  </div>
+
+  <div class="preview-wrap" id="previewWrap">
+    <div class="preview-header">
+      <span>Preview — stripped output</span>
+      <span id="previewNote"></span>
+    </div>
+    <pre id="preview"></pre>
+    <button class="dl-btn" id="dlBtn">⬇ Download stripped file</button>
+  </div>
+</div>
+
+<footer>runs entirely in your browser · no uploads · no server</footer>
+
+<script>
+  let strippedSource = '';
+  let outFilename = '';
+
+  const fileInput  = document.getElementById('fileInput');
+  const dropZone   = document.getElementById('dropZone');
+  const fileInfo   = document.getElementById('fileInfo');
+  const fileName   = document.getElementById('fileName');
+  const fileSize   = document.getElementById('fileSize');
+  const stripBtn   = document.getElementById('stripBtn');
+  const stats      = document.getElementById('stats');
+  const previewWrap= document.getElementById('previewWrap');
+  const preview    = document.getElementById('preview');
+  const dlBtn      = document.getElementById('dlBtn');
+  const errBox     = document.getElementById('err');
+  const optBlank   = document.getElementById('optBlankLines');
+  const optXml     = document.getElementById('optXmlDocs');
+
+  // ── Drag & drop visual feedback ─────────────────────────────────────────
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  function handleFile(f) {
+    if (!f.name.endsWith('.cs')) {
+      showErr('Please select a .cs (C#) source file.');
+      return;
+    }
+    clearErr();
+    fileName.textContent = f.name;
+    fileSize.textContent = formatBytes(f.size);
+    fileInfo.classList.add('visible');
+    outFilename = f.name.replace(/\.cs$/, '_stripped.cs');
+    stripBtn.disabled = false;
+    // reset previous results
+    stats.classList.remove('visible');
+    previewWrap.classList.remove('visible');
+    strippedSource = '';
+
+    // store for processing
+    stripBtn._file = f;
+  }
+
+  stripBtn.addEventListener('click', () => {
+    const f = stripBtn._file;
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const src = e.target.result;
+        const result = processSource(src);
+        strippedSource = result.code;
+        // stats
+        document.getElementById('statLines').textContent    = result.linesRemoved;
+        document.getElementById('statBytes').textContent    = formatBytes(src.length - result.code.length);
+        document.getElementById('statComments').textContent = result.commentCount;
+        stats.classList.add('visible');
+        // preview (first 60 lines)
+        const lines = strippedSource.split('\n');
+        const shown = lines.slice(0, 60).join('\n');
+        preview.textContent = shown;
+        document.getElementById('previewNote').textContent =
+          lines.length > 60 ? `showing 60 of ${lines.length} lines` : `${lines.length} lines total`;
+        previewWrap.classList.add('visible');
+        clearErr();
+      } catch(err) {
+        showErr('Processing error: ' + err.message);
+      }
+    };
+    reader.readAsText(f);
+  });
+
+  dlBtn.addEventListener('click', () => {
+    if (!strippedSource) return;
+    const blob = new Blob([strippedSource], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = outFilename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  // ── Core stripping logic ────────────────────────────────────────────────
+  function processSource(src) {
+    const stripXml = optXml.checked;
+    let out = '';
+    let commentCount = 0;
+    let i = 0;
+    const n = src.length;
+
+    while (i < n) {
+      // Verbatim string @"..."
+      if (src[i] === '@' && i+1 < n && src[i+1] === '"') {
+        out += src[i++]; out += src[i++];
+        while (i < n) {
+          if (src[i] === '"' && i+1 < n && src[i+1] === '"') {
+            out += src[i++]; out += src[i++]; // escaped quote
+          } else if (src[i] === '"') {
+            out += src[i++]; break;
+          } else {
+            out += src[i++];
+          }
+        }
+      }
+      // Interpolated verbatim string $@"..." or @$"..."
+      else if ((src[i] === '$' && i+1 < n && src[i+1] === '@' && i+2 < n && src[i+2] === '"') ||
+               (src[i] === '@' && i+1 < n && src[i+1] === '$' && i+2 < n && src[i+2] === '"')) {
+        out += src[i++]; out += src[i++]; out += src[i++];
+        while (i < n) {
+          if (src[i] === '"' && i+1 < n && src[i+1] === '"') {
+            out += src[i++]; out += src[i++];
+          } else if (src[i] === '"') {
+            out += src[i++]; break;
+          } else {
+            out += src[i++];
+          }
+        }
+      }
+      // Regular string "..."
+      else if (src[i] === '"') {
+        out += src[i++];
+        while (i < n) {
+          if (src[i] === '\\' && i+1 < n) { out += src[i++]; out += src[i++]; }
+          else if (src[i] === '"')         { out += src[i++]; break; }
+          else                             { out += src[i++]; }
+        }
+      }
+      // Char literal '.'
+      else if (src[i] === "'") {
+        out += src[i++];
+        while (i < n) {
+          if (src[i] === '\\' && i+1 < n) { out += src[i++]; out += src[i++]; }
+          else if (src[i] === "'")         { out += src[i++]; break; }
+          else                             { out += src[i++]; }
+        }
+      }
+      // XML doc comment ///  (must check before //)
+      else if (i+2 < n && src[i]==='/' && src[i+1]==='/' && src[i+2]==='/') {
+        commentCount++;
+        if (stripXml) {
+          // consume to end of line
+          while (i < n && src[i] !== '\n') i++;
+        } else {
+          // keep it
+          while (i < n && src[i] !== '\n') out += src[i++];
+        }
+      }
+      // Line comment //
+      else if (i+1 < n && src[i]==='/' && src[i+1]==='/') {
+        commentCount++;
+        i += 2;
+        while (i < n && src[i] !== '\n') i++;
+      }
+      // Block comment /* */
+      else if (i+1 < n && src[i]==='/' && src[i+1]==='*') {
+        commentCount++;
+        i += 2;
+        while (i+1 < n) {
+          if (src[i]==='*' && src[i+1]==='/') { i += 2; break; }
+          if (src[i]==='\n') out += '\n'; // preserve line structure
+          i++;
+        }
+      }
+      else {
+        out += src[i++];
+      }
+    }
+
+    // Optional: collapse multiple blank lines into one
+    if (optBlank.checked) {
+      out = out.replace(/\n(\s*\n){2,}/g, '\n\n');
+    }
+
+    const origLines    = src.split('\n').length;
+    const strippedLines= out.split('\n').length;
+
+    return {
+      code: out,
+      commentCount,
+      linesRemoved: Math.max(0, origLines - strippedLines),
+    };
+  }
+
+  function formatBytes(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+    return (b/1048576).toFixed(1) + ' MB';
+  }
+
+  function showErr(msg) { errBox.textContent = msg; errBox.classList.add('visible'); }
+  function clearErr()   { errBox.classList.remove('visible'); }
+</script>
+</body>
+</html>
